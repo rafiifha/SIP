@@ -1,0 +1,39 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+  // Pastikan TIDAK ADA baris: previewFeatures = ["prismaConfig"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       Int    @id @default(autoincrement())
+  username String @unique
+  password String
+}
+
+model Barang {
+  id        Int         @id @default(autoincrement())
+  nama      String
+  stok      Int
+  satuan    String
+  penjualan Penjualan[]
+}
+
+model Penjualan {
+  id        Int      @id @default(autoincrement())
+  tanggal   DateTime @default(now())
+  jumlah    Int
+  barangId  Int
+  barang    Barang   @relation(fields: [barangId], references: [id])
+}
