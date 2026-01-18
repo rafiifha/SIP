@@ -26,6 +26,7 @@ model Barang {
   id        Int         @id @default(autoincrement())
   nama      String
   stok      Int
+  stokAman  Int         @default(10) // Safety Stock (SS)
   satuan    String
   penjualan Penjualan[]
 }

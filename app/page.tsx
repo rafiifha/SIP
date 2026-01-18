@@ -95,10 +95,20 @@ function aggregateSalesByFixedWeek(penjualan: { tanggal: Date, jumlah: number }[
         }));
 }
 
-export default async function Dashboard() {
+import PeriodFilter from "./components/PeriodFilter"
+
+export default async function Dashboard({
+    searchParams
+}: {
+    searchParams: Promise<{ period?: string }>
+}) {
     // 1. Cek Apakah User Sudah Login?
     const session = await getServerSession(authOptions)
     if (!session) redirect('/login')
+
+    // Parse SMA Period from URL (Default = 3)
+    const params = await searchParams;
+    const smaPeriod = params.period ? parseInt(params.period) : 3;
 
     // 2. Ambil Data dari Neon
     const barangList = await prisma.barang.findMany({
@@ -126,9 +136,11 @@ export default async function Dashboard() {
             <main className="max-w-6xl mx-auto px-4 py-6">
 
                 {/* Header Section - Simplified */}
-                <div className="mb-6">
-                    <h2 className="text-2xl font-bold text-slate-800">Dashboard Pengadaan</h2>
-                    <p className="text-slate-500 text-sm">Sistem pendukung keputusan pembelian (SMA)</p>
+                <div className="mb-6 flex justify-between items-end">
+                    <div>
+                        <h2 className="text-2xl font-bold text-slate-800">Dashboard Pengadaan</h2>
+                        <p className="text-slate-500 text-sm">Sistem pendukung keputusan pembelian (SMA)</p>
+                    </div>
                 </div>
 
                 {/* CONTROL PANEL - 2 Column Layout */}
@@ -151,8 +163,29 @@ export default async function Dashboard() {
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-medium text-slate-600 mb-1">Tanggal</label>
-                                    <input type="date" name="tanggal" className="w-full border border-slate-300 rounded px-3 py-2 text-sm" required />
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Periode</label>
+                                    <div className="flex gap-2">
+                                        <select name="bulan" className="w-full border border-slate-300 rounded px-2 py-2 text-sm bg-white" required defaultValue={new Date().getMonth()}>
+                                            <option value="0">Jan</option>
+                                            <option value="1">Feb</option>
+                                            <option value="2">Mar</option>
+                                            <option value="3">Apr</option>
+                                            <option value="4">Mei</option>
+                                            <option value="5">Jun</option>
+                                            <option value="6">Jul</option>
+                                            <option value="7">Ags</option>
+                                            <option value="8">Sep</option>
+                                            <option value="9">Okt</option>
+                                            <option value="10">Nov</option>
+                                            <option value="11">Des</option>
+                                        </select>
+                                        <select name="minggu" className="w-full border border-slate-300 rounded px-2 py-2 text-sm bg-white" required>
+                                            <option value="1">Minggu 1</option>
+                                            <option value="2">Minggu 2</option>
+                                            <option value="3">Minggu 3</option>
+                                            <option value="4">Minggu 4</option>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div>
                                     <label className="block text-xs font-medium text-slate-600 mb-1">Jumlah</label>
@@ -214,9 +247,12 @@ export default async function Dashboard() {
 
                 {/* TABEL ANALISA */}
                 <div className="bg-white rounded-lg shadow border border-slate-200 overflow-hidden">
-                    <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
-                        <h3 className="text-lg font-bold text-slate-800">📊 Analisa & Keputusan Pembelian</h3>
-                        <p className="text-sm text-slate-500 mt-0.5">Berdasarkan penjualan minggu berjalan</p>
+                    <div className="px-6 py-5 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white flex justify-between items-center">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-800">📊 Analisa & Keputusan Pembelian</h3>
+                            <p className="text-sm text-slate-500 mt-0.5">Berdasarkan data historis</p>
+                        </div>
+                        <PeriodFilter />
                     </div>
 
                     <div className="overflow-x-auto">
@@ -224,11 +260,11 @@ export default async function Dashboard() {
                             <thead className="bg-gradient-to-r from-slate-50 to-slate-100">
                                 <tr className="text-slate-600 text-xs uppercase tracking-wider font-bold">
                                     <th className="px-5 py-4 text-left">Produk</th>
-                                    <th className="px-4 py-4 text-center">Periode</th>
-                                    <th className="px-4 py-4 text-center">Kebutuhan</th>
+                                    <th className="px-4 py-4 text-center">Basis Analisa</th>
+                                    <th className="px-4 py-4 text-center">Rata-rata (SMA)</th>
                                     <th className="px-4 py-4 text-center">Stok</th>
                                     <th className="px-4 py-4 text-center">Status</th>
-                                    <th className="px-4 py-4 text-center">Rekomendasi</th>
+                                    <th className="px-4 py-4 text-center">Rekomendasi (Q)</th>
                                     <th className="px-4 py-4 text-right">Aksi</th>
                                 </tr>
                             </thead>
@@ -236,73 +272,83 @@ export default async function Dashboard() {
                                 {barangList.map((barang) => {
                                     const listMingguan = aggregateSalesByFixedWeek(barang.penjualan);
 
-                                    // LOGIKA BARU: HANYA MINGGU BERJALAN
+                                    // 1. Definisikan Minggu Berjalan (Current Week) untuk Label UI
                                     const today = new Date();
-                                    const year = today.getUTCFullYear();
-                                    const monthIndex = today.getUTCMonth();
                                     const dateNum = today.getUTCDate();
+                                    const monthIndex = today.getUTCMonth();
 
-                                    // 1. Tentukan Minggu Berjalan (Current Week)
                                     let currentWeekNum = 0;
                                     if (dateNum <= 7) currentWeekNum = 1;
                                     else if (dateNum <= 14) currentWeekNum = 2;
                                     else if (dateNum <= 21) currentWeekNum = 3;
                                     else if (dateNum <= 28) currentWeekNum = 4;
                                     else currentWeekNum = 5;
-
-                                    // 2. Format Label Minggu Berjalan
                                     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
-                                    const weekLabel = currentWeekNum === 5
-                                        ? `Akhir Bulan (Tgl ${dateNum})`
-                                        : `Minggu ${currentWeekNum} (${dateNum <= 7 ? '1-7' : dateNum <= 14 ? '8-14' : dateNum <= 21 ? '15-21' : '22-28'} ${months[monthIndex]})`;
 
-                                    // 3. Ambil Data Minggu INI Saja
-                                    const currentWeekKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${currentWeekNum}`;
-                                    const activeWeekData = listMingguan.find(w => {
-                                        const wDate = w.date;
-                                        const wKey = `${wDate.getUTCFullYear()}-${String(wDate.getUTCMonth() + 1).padStart(2, '0')}-${w.weekNum}`;
-                                        return wKey === currentWeekKey;
-                                    });
+                                    // LOGIKA BARU: Ambil N minggu PERTAMA yang PUNYA DATA
+                                    // Filter hanya minggu 1-4 yang memiliki data penjualan
+                                    const validWeeks = listMingguan.filter(w => w.weekNum >= 1 && w.weekNum <= 4);
 
-                                    let totalPenjualan = 0;
+                                    // Ambil N minggu PERTAMA yang ada datanya (dari awal, bukan akhir)
+                                    const selectedWeeksWithData = validWeeks.slice(0, smaPeriod);
+
+                                    // Hitung SMA dari data yang ada
+                                    let sma = 0;
+                                    let weekLabel = "-";
                                     let penjelasLogika = "";
 
-                                    if (currentWeekNum === 5) {
-                                        penjelasLogika = "Tanggal 29-31 dianggap periode istirahat/parsial.";
-                                    } else if (activeWeekData) {
-                                        totalPenjualan = activeWeekData.total;
-                                        penjelasLogika = `Total penjualan minggu ini: ${activeWeekData.total} unit.`;
+                                    if (selectedWeeksWithData.length > 0) {
+                                        // Hitung total penjualan
+                                        const totalSalesHistory = selectedWeeksWithData.reduce((acc: number, curr: any) => acc + curr.total, 0);
+                                        sma = totalSalesHistory / selectedWeeksWithData.length;
+
+                                        // Buat label periode dari data aktual
+                                        const firstWeek = selectedWeeksWithData[0];
+                                        const lastWeek = selectedWeeksWithData[selectedWeeksWithData.length - 1];
+
+                                        const formatWeekLabel = (w: typeof firstWeek) => {
+                                            const mIdx = w.date.getUTCMonth();
+                                            return `Minggu ${w.weekNum} ${months[mIdx]}`;
+                                        };
+
+                                        if (selectedWeeksWithData.length === 1) {
+                                            weekLabel = formatWeekLabel(firstWeek);
+                                        } else {
+                                            weekLabel = `${formatWeekLabel(firstWeek)} s/d ${formatWeekLabel(lastWeek)}`;
+                                        }
+
+                                        // Detail data untuk debugging
+                                        const debugDetails = selectedWeeksWithData.map((w: any) => `${months[w.date.getUTCMonth()]} W${w.weekNum}=${w.total}`);
+                                        penjelasLogika = `Rata-rata dari ${selectedWeeksWithData.length} minggu dengan data. [${debugDetails.join(', ')}]`;
                                     } else {
-                                        penjelasLogika = `Belum ada data penjualan pada Minggu ${currentWeekNum}.`;
+                                        penjelasLogika = "Belum ada data penjualan untuk produk ini.";
+                                        weekLabel = "Tidak ada data";
                                     }
 
-                                    // Hitung Rekomendasi
-                                    const kebutuhan = Math.ceil(totalPenjualan);
-                                    const rekomendasiMath = kebutuhan - barang.stok;
-                                    const rekomendasiPembelian = rekomendasiMath > 0 ? rekomendasiMath : 0;
-                                    const statusStok = barang.stok < kebutuhan ? 'KURANG' : 'AMAN';
+                                    // 3. Hitung Rekomendasi (Q)
+                                    // Rumus: Q = (SMA + SS) - S
+                                    const SS = (barang as any).stokAman ?? 10; // Safety Stock (Default 10 jika null)
+                                    const S = barang.stok;            // Stok Saat Ini
+                                    const Q = (Math.ceil(sma) + SS) - S;
 
-                                    // Final Penjelasan UI
-                                    let penjelasan = "";
-                                    if (currentWeekNum === 5) {
-                                        penjelasan = penjelasLogika;
-                                    } else if (statusStok === 'AMAN') {
-                                        penjelasan = `Stok aman (${barang.stok} unit). ${penjelasLogika}`;
-                                    } else {
-                                        penjelasan = `Stok kurang! Butuh ${rekomendasiPembelian} unit lagi. ${penjelasLogika}`;
-                                    }
+                                    const rekomendasiFinal = Q > 0 ? Q : 0;
+                                    const statusStok = S < (Math.ceil(sma) + SS) ? 'KURANG' : 'AMAN';
+
+                                    // Penjelasan untuk UI
+                                    const penjelasan = `SMA=${Math.ceil(sma)} (Avg ${smaPeriod} minggu). SS=${SS}. S=${S}. Rumus: (${Math.ceil(sma)}+${SS})-${S} = ${Q}. ${penjelasLogika}`;
 
                                     return (
                                         <ProductRow
                                             key={barang.id}
                                             barang={barang}
-                                            mingguBerjalanLabel={weekLabel}
-                                            totalPenjualan={totalPenjualan}
+                                            mingguBerjalanLabel={weekLabel} // Tetap tampilkan label minggu ini untuk konteks
+                                            totalPenjualan={sma}            // Kirim SMA sebagai "Kebutuhan/Forecast"
                                             stok={barang.stok}
                                             status={statusStok}
-                                            rekomendasi={rekomendasiPembelian}
-                                            penjelasan={penjelasan}
+                                            rekomendasi={rekomendasiFinal}
+                                            penjelasan={penjelasan}         // Penjelasan teknis rumus
                                             dailySales={listMingguan}
+                                            safetyStock={SS}                // Pass SS ke komponen
                                         />
                                     )
                                 })}

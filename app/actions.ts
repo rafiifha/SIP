@@ -10,19 +10,36 @@ const prisma = new PrismaClient()
 export async function tambahPenjualan(formData: FormData) {
   const barangId = parseInt(formData.get('barangId') as string)
   const jumlah = parseInt(formData.get('jumlah') as string)
-  const tanggalInput = formData.get('tanggal') as string
 
-  if (!barangId || !jumlah) return; // Validasi sederhana
+  // Ambil Bulan (0-11) dan Minggu (1-5)
+  const bulan = parseInt(formData.get('bulan') as string)
+  const minggu = parseInt(formData.get('minggu') as string)
+
+  if (!barangId || !jumlah) return;
+
+  // Tentukan Tanggal Representatif berdasarkan Minggu
+  // Minggu 1: Tgl 1
+  // Minggu 2: Tgl 8
+  // Minggu 3: Tgl 15
+  // Minggu 4: Tgl 22
+  // Minggu 5/Akhir: Tgl 29
+  let tgl = 1;
+  if (minggu === 2) tgl = 8;
+  if (minggu === 3) tgl = 15;
+  if (minggu === 4) tgl = 22;
+  if (minggu === 5) tgl = 29;
+
+  const tahun = new Date().getFullYear(); // Gunakan tahun saat ini
+  const tanggalFix = new Date(Date.UTC(tahun, bulan, tgl)); // Gunakan UTC agar aman
 
   await prisma.penjualan.create({
     data: {
       barangId,
       jumlah,
-      tanggal: tanggalInput ? new Date(tanggalInput) : new Date(),
+      tanggal: tanggalFix,
     },
   })
 
-  // Refresh halaman agar data baru langsung muncul
   revalidatePath('/')
 }
 
